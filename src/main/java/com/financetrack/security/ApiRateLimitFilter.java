@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.time.Clock;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
+import org.springframework.beans.factory.annotation.Value;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.Ordered;
@@ -26,8 +27,12 @@ import org.springframework.web.servlet.HandlerMapping;
 public class ApiRateLimitFilter extends OncePerRequestFilter {
     private static final Logger log = LoggerFactory.getLogger(ApiRateLimitFilter.class);
     private static final long WINDOW_MILLIS = 60_000L;
-    private static final int AUTH_LIMIT = 10;
-    private static final int GENERAL_LIMIT = 120;
+    // Conservative defaults stay active in normal deployments.
+    // A local benchmark can temporarily raise only the general bucket.
+    @Value("${FINANCETRACK_RATE_LIMIT_AUTH:10}")
+    private int authLimit = 10;
+    @Value("${FINANCETRACK_RATE_LIMIT_GENERAL:120}")
+    private int generalLimit = 120;
 
     private record Window(long start, int count) {}
     private final ConcurrentHashMap<String, Window> windows = new ConcurrentHashMap<>();
@@ -56,7 +61,7 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
         if (ip == null || ip.isBlank()) ip = "unknown";
         final String key = ip + (auth ? "|auth" : "|api");
         final long now = clock.millis();
-        final int limit = auth ? AUTH_LIMIT : GENERAL_LIMIT;
+        final int limit = Math.max(1, auth ? authLimit : generalLimit);
 
         Window window = windows.compute(key, (ignored, previous) -> {
             if (previous == null || now - previous.start >= WINDOW_MILLIS

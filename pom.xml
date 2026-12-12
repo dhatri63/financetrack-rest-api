@@ -60,6 +60,12 @@
             <artifactId>spring-boot-starter-webmvc-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- In-memory database only for HTTP integration tests; production remains PostgreSQL. -->
+        <dependency>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <scope>test</scope>
+        </dependency>
         <!-- Swagger UI + OpenAPI for Spring Boot 4.x -->
         <dependency>
             <groupId>org.springdoc</groupId>

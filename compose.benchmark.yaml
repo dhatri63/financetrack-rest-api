@@ -1,0 +1,6 @@
+# LOCAL PERFORMANCE TEST ONLY. Do not use this override for a deployed service.
+# The normal compose.full.yaml alone still limits general API calls to 120/min/IP.
+services:
+  api:
+    environment:
+      FINANCETRACK_RATE_LIMIT_GENERAL: "20000"
