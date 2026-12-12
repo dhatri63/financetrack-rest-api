@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+.env.*
+**/.env
+**/.env.*
+**/target
+.vscode
+.idea
+*.zip
+*.log
+*.pdf
+node_modules
+README_FIRST.txt

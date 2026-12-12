@@ -1,0 +1,58 @@
+HELP.md
+target/
+.mvn/wrapper/maven-wrapper.jar
+!**/src/main/**/target/
+!**/src/test/**/target/
+
+### STS ###
+.apt_generated
+.classpath
+.factorypath
+.project
+.settings
+.springBeans
+.sts4-cache
+
+### IntelliJ IDEA ###
+.idea
+*.iws
+*.iml
+*.ipr
+
+### NetBeans ###
+/nbproject/private/
+/nbbuild/
+/dist/
+/nbdist/
+/.nb-gradle/
+build/
+!**/src/main/**/build/
+!**/src/test/**/build/
+
+### VS Code ###
+.vscode/
+
+### Environment variables and secrets ###
+.env
+.env.*
+!.env.example
+
+# Local exports and logs
+*.zip
+*.log
+*.bak
+*.tmp
+
+# Local development secrets and service override files
+.env
+.env.*
+!.env.example
+secrets/
+.env
+.env.*
+!.env.example
+target/
+.vscode/
+.idea/
+*.log
+*.zip
