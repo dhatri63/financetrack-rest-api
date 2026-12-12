@@ -9,7 +9,7 @@
                                |
                     Spring Security JWT filter
                         /       |      \
-         Public health/auth   ADMIN/STAFF  USER profile only
+         Public health/auth   ADMIN/STAFF  USER `/my/*` read-only
                                |
                 Spring MVC REST Controllers
                   /      |      |      \
@@ -34,7 +34,7 @@ The Docker deployment uses a multi-stage Java 21 build, an unprivileged runtime 
 ## Request flow
 
 1. Spring Security validates the signed JWT and obtains role authorities from the `roles` claim.
-2. Authorization rules allow public authentication/documentation, restrict financial endpoints to STAFF/ADMIN, and DELETE to ADMIN.
+2. Authorization rules allow public authentication/documentation, restrict general financial endpoints to STAFF/ADMIN, DELETE to ADMIN, and own-data read-only `/my/*` to USER.
 3. Controllers validate request DTOs (`@Valid`) and check referenced entities.
 4. Repository interfaces issue JPA queries and persist data to PostgreSQL.
 5. `GlobalExceptionHandler` standardizes selected validation and domain errors as HTTP responses.
@@ -49,4 +49,4 @@ The Docker deployment uses a multi-stage Java 21 build, an unprivileged runtime 
 
 ## Architectural tradeoffs / future work
 
-The current implementation uses REST controllers with repository access; dedicated service layers and DTO mapping classes would improve separation of concerns as features expand. Schema management uses Hibernate `ddl-auto=update` rather than versioned migrations. Real-world usage requires ownership-scoped APIs, rate limits, HTTPS, durable secret storage, audit logs, and a clear policy for changing loan terms after repayments. There is no automated external market-data ingestion or official holiday calendar.
+The current implementation uses REST controllers with repository access; dedicated service layers and DTO mapping classes would improve separation of concerns as features expand. Schema management still uses Hibernate `ddl-auto=update` rather than versioned migrations. USER has owner-linked read-only `/my/*` endpoints; write access is still restricted to ADMIN/STAFF. An in-memory per-IP request limiter and structured HTTP logs are included, but production usage would require distributed limits, HTTPS, durable secret storage, audit logs, integration testing and a clear policy for changing loan terms after repayments. There is no automated external market-data ingestion or official holiday calendar.

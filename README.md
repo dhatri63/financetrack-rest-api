@@ -2,7 +2,7 @@
 
 A Java 21 / Spring Boot 4.2 backend for managing customers, loans and repayments, expenses, monthly budgets, and investment holdings. The application exposes versioned REST APIs, PostgreSQL persistence, JWT-based authentication, Swagger/OpenAPI documentation, automated tests, and a two-service Docker Compose setup.
 
-> **Scope:** Internship demonstration / local development. This repository is **not production-ready**: owner-scoped customer finance APIs, persistent rate limiting, HTTPS/reverse-proxy deployment, migrations, operational monitoring, and hardened secret management remain future improvements. Do not deploy publicly with real financial data.
+> **Scope:** Internship demonstration / local development. This repository is **not production-ready**: write-enabled customer self-service operations, distributed/persistent rate limiting, HTTPS/reverse-proxy deployment, migrations, operational monitoring, and hardened secret management remain future improvements. Do not deploy publicly with real financial data.
 
 ## Implemented features
 
@@ -15,6 +15,8 @@ A Java 21 / Spring Boot 4.2 backend for managing customers, loans and repayments
 - **Portfolios:** CRUD, invested amount normalization (`INR`, `RUPEES`, `LAKH`, `LAKHS`), holding summary and share-split adjustment.
 - **Authentication:** Registration, BCrypt password hashing, JWT login (one-hour access token), roles `ADMIN`, `STAFF`, `USER`; admin creates staff accounts.
 - **API quality:** Bean Validation, centralized handling of validation, conflict and `ResponseStatusException` errors, paginated listings, Swagger UI.
+- **Owner-scoped USER data:** Read-only `/api/v1/my/profile`, `/expenses`, `/budgets`, `/loans`, and `/portfolios` from the authenticated account; no caller-selected customer ID.
+- **API security monitoring:** Single-instance per-IP fixed-window rate limiting (10 auth requests/minute and 120 other API requests/minute) and structured low-sensitivity HTTP logs.
 - **Delivery:** Maven, JUnit 5/Mockito tests, JaCoCo coverage reporting, multi-stage Dockerfile, Docker Compose with PostgreSQL 17 volume.
 
 ## Tech stack
@@ -113,6 +115,10 @@ Root prefix: `/api/v1`. Full request/response models and parameters are availabl
 
 List endpoints support `page` and `size` where implemented, plus optional `customerId` filters on several collections. See `docs/API_GUIDE.md` and `postman/FinanceTrack.postman_collection.json` for sample requests.
 
+## USER self-service routes (read-only)
+
+After `POST /api/v1/auth/register` or `/api/v1/auth/login`, a USER may call the following routes with their own JWT: `GET /api/v1/my/profile`, `/api/v1/my/expenses`, `/api/v1/my/budgets`, `/api/v1/my/loans`, and `/api/v1/my/portfolios` (list routes support `page`/`size`). These do not accept a `customerId`; the customer's identity comes from the signed token and stored account association. `ADMIN`/`STAFF` permissions are unchanged.
+
 ## Authorization matrix
 
 | User type | Allowed actions |
@@ -120,9 +126,9 @@ List endpoints support `page` and `size` where implemented, plus optional `custo
 | Public | Health, login, registration and OpenAPI/Swagger documentation |
 | ADMIN | Financial API operations including DELETE, and staff creation |
 | STAFF | Financial APIs except DELETE; no access to admin routes |
-| USER | Own `/auth/me` account metadata; **financial APIs deliberately blocked** pending ownership-scoped endpoints |
+| USER | Own `/auth/me` metadata and read-only `/my/profile`, `/my/expenses`, `/my/budgets`, `/my/loans`, `/my/portfolios`; cannot access general ADMIN/STAFF finance APIs |
 
-Security intentionally favors restricting USER access over accidentally exposing another customer's data. **Customer-level ownership authorization is not yet implemented.** Do not interpret JWT authentication as complete multi-tenant isolation.
+USER `/my/*` endpoints derive the linked customer from the verified JWT subject and database, and never accept a customer ID from the caller. Regular finance APIs remain ADMIN/STAFF-only. USER write operations and production-grade multi-tenant verification are not implemented.
 
 ## Automated tests and coverage
 
@@ -139,7 +145,7 @@ Generate an HTML JaCoCo report (without changing the Maven configuration):
 start .\target\site\jacoco\index.html
 ```
 
-A previous local report recorded 84% instruction and 83% branch coverage **before the latest additional CRUD endpoints**. Coverage must be **re-measured after code updates**; do not claim those percentages for the current commit until the new report confirms them.
+Most recent local JaCoCo screenshot (December 12, 2026, after the security additions): **79% instruction coverage and 79% branch coverage**, exceeding the 75% target. Re-run the report after any source change to keep the claim accurate. These are primarily mocked unit tests, not a substitute for database integration tests.
 
 ## Data model and business rules
 
@@ -154,14 +160,14 @@ A previous local report recorded 84% instruction and 83% branch coverage **befor
 
 ```text
 src/main/java/com/financetrack/
-  customer/  expense/  budget/  loan/  portfolio/  security/  exception/  config/
+  customer/  expense/  budget/  loan/  portfolio/  security/  exception/  config/  my/
 src/test/java/com/financetrack/
 Dockerfile
 compose.yaml          # Database-only for local Java development
 compose.full.yaml     # Full API + database
 .env.example          # Safe example values; .env must remain private
 postman/              # Example API requests
- docs/                 # Design, API guide and security limitations
+docs/                 # Design, API guide and security limitations
 ```
 
 ## Operational and security notes
@@ -170,9 +176,9 @@ postman/              # Example API requests
 - Passwords are hashed with BCrypt; tokens are HS256-signed and expire after one hour.
 - Do not commit `.env`, admin credentials, JWT signing secrets, generated local databases, `target/`, or test tokens.
 - Schema changes currently rely on `spring.jpa.hibernate.ddl-auto=update`; **versioned Flyway/Liquibase migrations are not yet included**.
-- Request rate limiting and production secrets/HTTPS/reverse proxy are **not included yet**.
+- In-memory per-instance IP rate limiting is implemented, but production-grade distributed limits, trusted-proxy handling, secrets management, and HTTPS/reverse proxy are **not implemented**.
 - Changing/deleting loans with existing repayments may need stricter business validations.
-- Global error handling addresses selected known exceptions; unexpected errors and operational logging need additional hardening.
+- Global error handling addresses selected known exceptions. Structured HTTP request logs are present; operational tracing, audit-event logs, and unexpected-error handling still need hardening.
 
 See [Architecture](docs/ARCHITECTURE.md), [API Guide](docs/API_GUIDE.md), and [Security Notes](docs/SECURITY_NOTES.md).
 
@@ -195,4 +201,4 @@ If the repository already exists or is linked, use its existing remote instead o
 
 ## Future improvements
 
-Ownership-scoped USER finance endpoints, server-side rate limiting, versioned database migrations, operational observability, audit trails, stricter loan/repayment mutation policies, integration tests with containerized PostgreSQL, CI, and benchmarked performance.
+Write-enabled USER self-service endpoints, distributed rate limiting, versioned database migrations, service-layer separation, advanced operational observability, audit trails, stricter loan/repayment mutation policies, integration tests with containerized PostgreSQL, and benchmarked performance.

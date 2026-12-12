@@ -1,43 +1,47 @@
 # Security and Submission Notes
 
-## Verified behavior (during local development)
+## Verified local behavior
 
-- ADMIN login returns a signed JWT and can read protected finance APIs.
-- Finance endpoints without an access token return `401`.
-- Authenticated USER attempts to list customer records return `403`.
-- BCrypt protects password hashes; JWTs expire after one hour and use a Base64-encoded secret containing at least 32 random bytes.
-- Docker Compose binds HTTP 8080 and PostgreSQL 5432 to `127.0.0.1`.
-- Validation rejected a negative expense amount with HTTP 400.
-- Docker `GET /api/v1/health` and `GET /v3/api-docs` both returned HTTP 200 in local smoke tests.
+- ADMIN authentication returns a signed JWT and permits protected finance APIs; unauthenticated requests get HTTP 401.
+- USER cannot access the general customers endpoint (HTTP 403).
+- BCrypt password hashing; signed JWT expires after one hour.
+- Docker API and PostgreSQL ports bind to 127.0.0.1, not the public network.
+- Invalid negative expense was rejected with HTTP 400.
+- Docker health and OpenAPI schema requests returned HTTP 200.
+- JaCoCo screenshot after security additions showed 79% instructions and 79% branches (December 12, 2026).
 
-## Authorization policy
+## Access policy after December 12 security update
 
-- Public: health, register, login, Swagger/OpenAPI schema.
-- ADMIN: all finance operations, DELETE, and STAFF account creation.
-- STAFF: finance operations except DELETE; no admin routes.
-- USER: own `/auth/me` account details; **finance resources are intentionally unavailable** because owner-scoped authorization has not been implemented.
+| Caller | Authorization |
+|---|---|
+| Public | Health, login, registration, Swagger/OpenAPI schema |
+| ADMIN | General finance operations, deletion, and staff account creation |
+| STAFF | General finance operations except deletion; no admin routes |
+| USER | Own `/auth/me` metadata and read-only `/my/profile`, `/my/expenses`, `/my/budgets`, `/my/loans`, `/my/portfolios`; forbidden on general customer/finance operations |
 
-## Not implemented / known hardening gaps
+The `/my/` controller resolves customer linkage from the signed JWT identity and application account, rather than using a caller-supplied customer ID. Unit tests cover principal resolution and filtering; repeat real HTTP authorization checks before non-demo deployment.
 
-- No server-side request rate limiter; login attempts should be limited before deployment.
-- No per-customer user finance endpoints/record ownership checks.
-- No complete audit log, SIEM, or production observability setup.
-- Database schema is managed with Hibernate `ddl-auto=update` rather than reviewed versioned migrations.
-- No complete security integration or production penetration tests.
-- No TLS termination, cloud secret manager or key rotation procedure.
-- Loan updates/deletions do not fully enforce a repayment-aware business policy.
-- API test suite contains mocked unit tests; live DB/API smoke checks supplement but do not replace integrated tests.
-- No server-side verification of live stock market prices, and no official banking holiday feed.
+## Rate limiting and logging
 
-## GitHub safety checklist
+A single-process, in-memory, per-remote-IP fixed-window filter limits login/registration to **10 requests/minute** combined and other `/api/v1/` requests to **120 requests/minute**; beyond the limit it returns HTTP 429 plus `Retry-After`. Logs include HTTP method, matched path template, response status and elapsed milliseconds, not passwords, tokens, bodies, or raw query strings.
 
-1. Confirm `.env`, `.env.*` (except `.env.example`), private keys, tokens and credentials are not tracked.
-2. Confirm `target/`, local logs and exported project ZIP files are not tracked.
-3. `git status --short` before each commit; inspect staged files with `git diff --cached --name-only`.
-4. Never upload the previously shared **full project ZIP**: it contains a real `.env` file.
-5. Publish only safe code/docs/example credentials, never screenshots showing active access tokens.
-6. State the limitations above accurately in the README; this is a local/demo project, not a production financial platform.
+**Limitations:** limits reset on container restart, aren't shared across replicas, and use the socket IP. A reverse proxy requires separately reviewed and trusted-client-IP handling. Swagger/UI outside `/api/v1/` is not rate-limited by this filter.
 
-## For production development
+## Known gaps; do not claim production readiness
 
-Implement per-customer authorization and authorization tests, request rate limiting (especially public login/register endpoints), secret management, migrations, HTTPS, dependency scanning and CI, integration tests against a disposable database, and more robust business validation and audit trails before any public launch.
+- Hibernate `spring.jpa.hibernate.ddl-auto=update` still manages schema instead of versioned Flyway/Liquibase migrations.
+- Domain controllers mostly call repositories directly; dedicated service layer separation is incomplete.
+- No HTTPS deployment or managed persistent secret store; production JWT key rotation and penetration testing remain to be designed.
+- Loan updates/deletions do not fully enforce repayment-aware business restrictions.
+- No production audit trail or centralized observability/alerting. Logging is lightweight application telemetry.
+- Main automated tests are mocked unit tests; comprehensive PostgreSQL integration and load tests remain to be implemented.
+- No verified achievement of any specified 200 requests/second or latency target.
+- Real stock prices and official bank holiday data are not pulled from live sources.
+
+## Safe GitHub publication
+
+- `.env`, admin passwords, JWT secrets, tokens, ZIP project backups, logs and `target/` must not be committed.
+- `.env.example` should contain only fake placeholder values.
+- Run `git ls-files -- .env` (should be empty), `git diff --cached --check`, and review `git diff --cached --name-only` before pushing.
+- Never upload a complete workstation project ZIP containing `.env`.
+- This codebase is an internship/demo backend, not a live banking or investment service.

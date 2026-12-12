@@ -94,8 +94,14 @@ A 2-for-1 split doubles quantity and halves current price, without changing tota
 
 ## Pagination and validation
 
-Where available: `?page=0&size=10`; several endpoints also accept `customerId` to filter. Invalid requests can return `400`; missing resources `404`; data conflicts `409`; unauthenticated requests `401`; authenticated but unauthorized requests `403`. All finance endpoints require ADMIN or STAFF role. DELETE is ADMIN-only.
+Where available: `?page=0&size=10`; several endpoints also accept `customerId` to filter. Invalid requests can return `400`; missing resources `404`; data conflicts `409`; unauthenticated requests `401`; authenticated but unauthorized requests `403`. General finance endpoints require ADMIN or STAFF role; DELETE is ADMIN-only. USER-owned read-only resources are available separately at `/api/v1/my/` with an authenticated USER token.
 
 ## Postman
 
 Import `postman/FinanceTrack.postman_collection.json`. Set `admin_email` and `admin_password` locally in collection variables. Run **Auth / Login** first; the script stores the returned JWT as a session collection variable for subsequent requests. Remove secrets/tokens before exporting or sharing any customized collection.
+
+## USER-owned data (read-only)
+
+A USER can access `GET /api/v1/my/profile`, `/api/v1/my/expenses`, `/api/v1/my/budgets`, `/api/v1/my/loans` and `/api/v1/my/portfolios`, using their own JWT. No `customerId` parameter is accepted on these endpoints; the linked customer is resolved from the authenticated account. Collection routes support `?page=0&size=10`. The general finance API remains ADMIN/STAFF-only.
+
+Login and registration have a shared per-IP rate limit of 10 requests/minute; other `/api/v1/` routes are limited to 120 requests/minute per IP. A limit hit returns `429 Too Many Requests` and `Retry-After`. Limits are in-memory per container, for local development only.
