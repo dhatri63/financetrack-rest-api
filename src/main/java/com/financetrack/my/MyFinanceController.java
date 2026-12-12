@@ -3,7 +3,6 @@ package com.financetrack.my;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import com.financetrack.budget.BudgetRepository;
-import com.financetrack.customer.Customer;
 import com.financetrack.expense.ExpenseRepository;
 import com.financetrack.loan.LoanRepository;
 import com.financetrack.portfolio.PortfolioRepository;

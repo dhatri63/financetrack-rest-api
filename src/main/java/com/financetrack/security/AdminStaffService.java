@@ -5,14 +5,15 @@ import com.financetrack.security.AdminStaffController.StaffRequest;
 import com.financetrack.security.AdminStaffController.StaffResponse;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import java.util.Locale;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@Validated
 @Transactional
 public class AdminStaffService {
     private final AppUserRepository users;

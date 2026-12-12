@@ -9,7 +9,6 @@ import com.financetrack.security.AuthController.LoginResponse;
 import com.financetrack.customer.Customer;
 import com.financetrack.customer.CustomerRepository;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Email;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -24,9 +23,11 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@Validated
 @Transactional
 public class AuthService {
     private final AppUserRepository users;

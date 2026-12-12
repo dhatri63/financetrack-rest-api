@@ -9,14 +9,13 @@ import com.financetrack.budget.BudgetController.BudgetSummary;
 import com.financetrack.customer.Customer;
 import com.financetrack.customer.CustomerRepository;
 import com.financetrack.expense.ExpenseRepository;
-
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.*;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -24,6 +23,7 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 
 @Service
+@Validated
 @Transactional
 public class BudgetService {
 

@@ -8,12 +8,12 @@ import com.financetrack.loan.LoanController.LoanResponse;
 import com.financetrack.customer.Customer;
 import com.financetrack.customer.CustomerRepository;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.*;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -21,6 +21,7 @@ import java.math.MathContext;
 import java.math.RoundingMode;
 
 @Service
+@Validated
 @Transactional
 public class LoanService {
 
