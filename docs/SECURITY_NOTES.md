@@ -1,47 +1,52 @@
-# Security and Submission Notes
+# FinanceTrack Security and Verification Notes
 
 ## Verified local behavior
 
-- ADMIN authentication returns a signed JWT and permits protected finance APIs; unauthenticated requests get HTTP 401.
-- USER cannot access the general customers endpoint (HTTP 403).
-- BCrypt password hashing; signed JWT expires after one hour.
-- Docker API and PostgreSQL ports bind to 127.0.0.1, not the public network.
-- Invalid negative expense was rejected with HTTP 400.
-- Docker health and OpenAPI schema requests returned HTTP 200.
-- JaCoCo screenshot after security additions showed 79% instructions and 79% branches (December 12, 2026).
+- JWT login was tested for ADMIN, STAFF and USER roles; protected endpoints reject unauthenticated requests with HTTP 401.
+- STAFF can read permitted financial data but cannot delete a customer (HTTP 403).
+- USER can view their own `/api/v1/my/profile` and finance data, but cannot access the general customer record of another person (HTTP 403).
+- Passwords are hashed using BCrypt; access tokens expire after one hour.
+- An invalid expense request returned HTTP 400, and a nonexistent customer returned HTTP 404.
+- Local Docker health checks returned HTTP 200; the app served the Swagger/OpenAPI documentation.
+- Security response headers included `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Cache-Control: no-store`.
+- A normal-config rate-limiter check returned HTTP 429 with `Retry-After: 60` after the configured quota.
 
-## Access policy after December 12 security update
+## Authorization matrix
 
 | Caller | Authorization |
 |---|---|
-| Public | Health, login, registration, Swagger/OpenAPI schema |
-| ADMIN | General finance operations, deletion, and staff account creation |
-| STAFF | General finance operations except deletion; no admin routes |
-| USER | Own `/auth/me` metadata and read-only `/my/profile`, `/my/expenses`, `/my/budgets`, `/my/loans`, `/my/portfolios`; forbidden on general customer/finance operations |
+| Public | Health, login, registration and local Swagger/OpenAPI documentation |
+| ADMIN | Financial API operations including deletion, plus staff-account creation |
+| STAFF | Financial operations except deletion; no administrative staff creation |
+| USER | Account metadata and read-only `/api/v1/my/profile`, `/expenses`, `/budgets`, `/loans` and `/portfolios`, scoped to the linked customer |
 
-The `/my/` controller resolves customer linkage from the signed JWT identity and application account, rather than using a caller-supplied customer ID. Unit tests cover principal resolution and filtering; repeat real HTTP authorization checks before non-demo deployment.
+USER routes derive customer ownership from the authenticated account and database association, not from a caller-selected `customerId`.
 
 ## Rate limiting and logging
 
-A single-process, in-memory, per-remote-IP fixed-window filter limits login/registration to **10 requests/minute** combined and other `/api/v1/` requests to **120 requests/minute**; beyond the limit it returns HTTP 429 plus `Retry-After`. Logs include HTTP method, matched path template, response status and elapsed milliseconds, not passwords, tokens, bodies, or raw query strings.
+The single-instance in-memory IP limiter defaults to **10 authentication requests/minute** and **120 general API requests/minute**. Exceeding the quota returns HTTP 429 and a `Retry-After` header. Structured HTTP logging records method, matched route, HTTP status and duration, without intentionally logging request bodies, JWT tokens or passwords.
 
-**Limitations:** limits reset on container restart, aren't shared across replicas, and use the socket IP. A reverse proxy requires separately reviewed and trusted-client-IP handling. Swagger/UI outside `/api/v1/` is not rate-limited by this filter.
+The limiter is not distributed, resets on container restart and is based on the connecting IP. Reverse-proxy deployments need separate trusted-client-address handling. A temporary local benchmark override was used to permit the 200 requests/second load test; the default configuration was subsequently restored and verified.
 
-## Known gaps; do not claim production readiness
+## Automated testing and performance evidence
 
-- Hibernate `spring.jpa.hibernate.ddl-auto=update` still manages schema instead of versioned Flyway/Liquibase migrations.
-- Domain controllers mostly call repositories directly; dedicated service layer separation is incomplete.
-- No HTTPS deployment or managed persistent secret store; production JWT key rotation and penetration testing remain to be designed.
-- Loan updates/deletions do not fully enforce repayment-aware business restrictions.
-- No production audit trail or centralized observability/alerting. Logging is lightweight application telemetry.
-- Main automated tests are mocked unit tests; comprehensive PostgreSQL integration and load tests remain to be implemented.
-- No verified achievement of any specified 200 requests/second or latency target.
-- Real stock prices and official bank holiday data are not pulled from live sources.
+- **124 automated tests passed**, with zero failures, errors or skips; these include **12 MockMvc/H2 HTTP integration tests**.
+- **JaCoCo coverage:** 87% instructions and 81% branches, above the assignment's 75% target.
+- **k6 result:** 6,000 requests over 30 seconds at **199.98 requests/second**, with 0 failed HTTP requests, 0 dropped iterations and **p95 latency 32.79 ms**.
+- **Maximum observed latency:** 460.31 ms. The benchmark passed its p95 threshold but does not prove every response finished below 300 ms.
+- A separate live PostgreSQL verification confirmed demo finance records, an illustrative stock split, an Infosys historical price record and FY2024/FY2025 financial statements.
+
+## Known limitations
+
+- The project is **not production-ready**; HTTPS deployment, managed secret storage, distributed rate limiting, full audit trails and production alerting are not implemented.
+- Hibernate `ddl-auto=update` is used in place of versioned schema migrations.
+- Centralized error handling covers selected expected cases; a dedicated safe fallback for all unexpected HTTP 500 errors remains future hardening work.
+- Loan modifications and deletions could use stronger safeguards after repayment records exist.
+- Integration tests use H2; broader repeatable integration tests with PostgreSQL are future work.
+- Live market-data ingestion and comprehensive official holiday-calendar integration are not part of the API.
 
 ## Safe GitHub publication
 
-- `.env`, admin passwords, JWT secrets, tokens, ZIP project backups, logs and `target/` must not be committed.
-- `.env.example` should contain only fake placeholder values.
-- Run `git ls-files -- .env` (should be empty), `git diff --cached --check`, and review `git diff --cached --name-only` before pushing.
-- Never upload a complete workstation project ZIP containing `.env`.
-- This codebase is an internship/demo backend, not a live banking or investment service.
+- Never commit `.env`, active JWT tokens, real passwords, signing secrets, backup ZIP archives, or local database volumes.
+- `.env.example` must contain only non-sensitive placeholders.
+- The repository should contain source code, Docker setup, the Postman sample collection, README, and the local benchmark script/result, without secret material.
