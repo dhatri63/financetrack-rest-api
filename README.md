@@ -1,6 +1,6 @@
 # FinanceTrack REST API
 
-A Java 21 / Spring Boot 4.2 backend for managing customers, loans and repayments, expenses, monthly budgets, and investment holdings. The application exposes versioned REST APIs, PostgreSQL persistence, JWT-based authentication, Swagger/OpenAPI documentation, automated tests, and a two-service Docker Compose setup.
+A Java 21 / Spring Boot 4.2 backend for managing customers, loans and repayments, expenses, monthly budgets, and investment holdings. The application exposes versioned REST APIs, PostgreSQL persistence, JWT-based authentication, search and pagination, Swagger/OpenAPI documentation, automated tests, and a two-service Docker Compose setup.
 
 > **Scope:** Internship demonstration / local development. This repository is **not production-ready**: write-enabled customer self-service operations, distributed/persistent rate limiting, HTTPS/reverse-proxy deployment, migrations, operational monitoring, and hardened secret management remain future improvements. Do not deploy publicly with real financial data.
 
@@ -14,10 +14,11 @@ A Java 21 / Spring Boot 4.2 backend for managing customers, loans and repayments
 - **EMI schedule:** Shift due dates falling on Saturdays, Sundays or explicitly provided holidays to the next business day.
 - **Portfolios:** CRUD, invested amount normalization (`INR`, `RUPEES`, `LAKH`, `LAKHS`), holding summary and share-split adjustment.
 - **Authentication:** Registration, BCrypt password hashing, JWT login (one-hour access token), roles `ADMIN`, `STAFF`, `USER`; admin creates staff accounts.
-- **API quality:** Bean Validation, centralized handling of validation, conflict and `ResponseStatusException` errors, paginated listings, Swagger UI.
+- **API quality:** Bean Validation, centralized handling of validation, conflict and `ResponseStatusException` errors, paginated listings, Swagger UI and OpenAPI JSON.
+- **Search:** Customer name/email/city search and portfolio-symbol search, with pagination and optional customer filtering.
 - **Owner-scoped USER data:** Read-only `/api/v1/my/profile`, `/expenses`, `/budgets`, `/loans`, and `/portfolios` from the authenticated account; no caller-selected customer ID.
 - **API security monitoring:** Single-instance per-IP fixed-window rate limiting (10 auth requests/minute and 120 other API requests/minute) and structured low-sensitivity HTTP logs.
-- **Delivery:** Maven, JUnit 5/Mockito tests, JaCoCo coverage reporting, multi-stage Dockerfile, Docker Compose with PostgreSQL 17 volume.
+- **Delivery:** Maven, JUnit 5/Mockito and MockMvc/H2 integration tests, JaCoCo coverage reporting, multi-stage Dockerfile, Docker Compose with a PostgreSQL 17 volume, and a reproducible k6 benchmark.
 
 ## Tech stack
 
@@ -28,7 +29,8 @@ A Java 21 / Spring Boot 4.2 backend for managing customers, loans and repayments
 | Database | PostgreSQL 17 |
 | Security | Spring Security, OAuth2 Resource Server JWT, BCrypt |
 | Documentation | springdoc-openapi / Swagger UI |
-| Tests | JUnit 5, Mockito, Maven Surefire; JaCoCo |
+| Tests | JUnit 5, Mockito, MockMvc, H2 (test only), Maven Surefire, JaCoCo |
+| Load testing | Grafana k6 (via Docker) |
 | Packaging | Maven, Docker multi-stage build, Docker Compose |
 
 ## Quick start: complete Docker stack (recommended)
@@ -65,7 +67,7 @@ curl.exe -i http://localhost:8080/api/v1/health
 curl.exe -i http://localhost:8080/v3/api-docs
 ```
 
-Browse the [Swagger UI](http://localhost:8080/swagger-ui/index.html), where API routes and request schemas are documented. To call financial endpoints, authenticate with `POST /api/v1/auth/login`, then use the returned `accessToken` as a Bearer token.
+When the API is running locally, open **Swagger UI** at `http://localhost:8080/swagger-ui/index.html` to see API routes and request schemas. This local address will not open when Docker and the backend are stopped. To call financial endpoints, authenticate with `POST /api/v1/auth/login`, then use the returned `accessToken` as a Bearer token.
 
 ```powershell
 # Show backend logs
@@ -112,12 +114,14 @@ Root prefix: `/api/v1`. Full request/response models and parameters are availabl
 | Portfolios | GET, PUT, DELETE | `/portfolios/{id}` |
 | Portfolio reporting | GET | `/portfolios/summary` |
 | Stock split | PATCH | `/portfolios/{id}/split` |
+| Customer search | GET | `/search/customers?q=...` |
+| Portfolio search | GET | `/search/portfolios?symbol=...` |
 
-List endpoints support `page` and `size` where implemented, plus optional `customerId` filters on several collections. See `docs/API_GUIDE.md` and `postman/FinanceTrack.postman_collection.json` for sample requests.
+List endpoints support `page` and `size` where implemented, plus optional `customerId` filters on several collections. For request examples, use the Postman collection in `postman/FinanceTrack.postman_collection.json`. The endpoint overview and authentication instructions are included in this README.
 
 ## USER self-service routes (read-only)
 
-After `POST /api/v1/auth/register` or `/api/v1/auth/login`, a USER may call the following routes with their own JWT: `GET /api/v1/my/profile`, `/api/v1/my/expenses`, `/api/v1/my/budgets`, `/api/v1/my/loans`, and `/api/v1/my/portfolios` (list routes support `page`/`size`). These do not accept a `customerId`; the customer's identity comes from the signed token and stored account association. `ADMIN`/`STAFF` permissions are unchanged.
+After `POST /api/v1/auth/register` or `/api/v1/auth/login`, a USER may call the following routes with their own JWT: `GET /api/v1/my/profile`, `/api/v1/my/expenses`, `/api/v1/my/budgets`, `/api/v1/my/loans`, and `/api/v1/my/portfolios` (list routes support `page`/`size`). These do not accept a `customerId`; the customer's identity comes from the signed token and stored account association. `ADMIN`/`STAFF` permissions are unchanged. 
 
 ## Authorization matrix
 
@@ -132,42 +136,98 @@ USER `/my/*` endpoints derive the linked customer from the verified JWT subject 
 
 ## Automated tests and coverage
 
+The most recent verified run (December 12, 2026) completed **124 tests in 16 test classes**, with **0 failures, 0 errors and 0 skipped**. The suite includes **12 MockMvc HTTP integration tests** against a disposable H2 test database, as well as controller, security and business-rule tests. Production persistence remains PostgreSQL.
+
 Run all tests:
 
 ```powershell
-.\mvnw.cmd test
+.\mvnw.cmd clean test
 ```
 
-Generate an HTML JaCoCo report (without changing the Maven configuration):
+Generate the JaCoCo HTML report:
 
 ```powershell
-.\mvnw.cmd org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.16:report
+.\mvnw.cmd clean org.jacoco:jacoco-maven-plugin:0.8.16:prepare-agent test org.jacoco:jacoco-maven-plugin:0.8.16:report
 start .\target\site\jacoco\index.html
 ```
 
-Most recent local JaCoCo screenshot (December 12, 2026, after the security additions): **79% instruction coverage and 79% branch coverage**, exceeding the 75% target. Re-run the report after any source change to keep the claim accurate. These are primarily mocked unit tests, not a substitute for database integration tests.
+| JaCoCo metric | Verified result | Assignment target |
+|---|---:|---:|
+| Instruction coverage | **87%** | ≥75% |
+| Branch coverage | **81%** | ≥75% |
+
+These are local test results, not a guarantee of production behavior. Additional Docker runtime tests verified representative `200`, `400`, `401`, `403`, `404` and `429` responses.
+
+## Performance test (local benchmark)
+
+A reproducible **k6 constant-arrival-rate** test targets authenticated `GET /api/v1/budgets?page=0&size=10` at **200 requests per second for 30 seconds**. It uses a **local-only temporary rate-limit override**, because the normal 120 requests/minute/IP limit would otherwise reject the load.
+
+| Metric | Observed result |
+|---|---:|
+| HTTP requests | **6,000** |
+| Actual throughput | **199.984 requests/second** |
+| HTTP failures | **0%** |
+| Dropped iterations | **0** |
+| Average response time | **13.32 ms** |
+| 95th-percentile response time | **32.79 ms** |
+| Maximum response time | **460.31 ms** |
+
+All **configured thresholds** passed (including p95 below 300 ms). The maximum was above 300 ms, so the result **does not establish a per-request maximum below 300 ms**. This is a local benchmark, not a production performance guarantee.
+
+Run using Docker and the scripts in `scripts/performance/`:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\performance\bench.ps1 -Mode start
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\performance\bench.ps1 -Mode run
+# ALWAYS restore the normal security configuration after testing
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\performance\bench.ps1 -Mode restore
+```
+
+Saved result file: `reports/performance/k6-budgets-summary.json`. **Do not expose the benchmark-only override on a public server.**
 
 ## Data model and business rules
 
 - A **customer** is associated with expenses, monthly budgets, loans, and portfolio holdings.
 - A **loan** has repayment records linked by loan ID and installment number.
+- PostgreSQL contains the verified demo expenses, budgets, loans, repayments, an illustrative stock split, an Infosys historical price record and FY2024/FY2025 company financial records. The last checks were performed against the live local PostgreSQL container.
 - Monetary calculations use `BigDecimal`; `LAKH` and `LAKHS` amounts are normalized into INR on portfolio creation/update.
 - A 2-for-1 stock split doubles quantity and halves unit price while preserving the total value and invested amount, subject to rounding.
 - EMI dates skip weekends and additional dates supplied as `holidays` query parameters. This is not a comprehensive public-holiday calendar.
 - The investment current price is supplied by the API client; **there is no live market-data feed**.
 
+## Application architecture
+
+```text
+HTTP client (Postman / Swagger UI)
+            |
+Security filter chain (JWT + role authorization)
+            |
+REST controllers --> Service classes (business rules)
+                          |
+                 Spring Data JPA repositories
+                          |
+                    PostgreSQL database
+```
+
+Controllers expose HTTP endpoints; **11 service classes** contain business logic and coordinate persistence; repositories handle database access. Security and request logging operate around the request path. The H2 database is used only for integration tests. The architecture and API are designed for an internship backend, not a production finance platform.
+
 ## Project layout
 
 ```text
 src/main/java/com/financetrack/
-  customer/  expense/  budget/  loan/  portfolio/  security/  exception/  config/  my/
+  customer/  expense/  budget/  loan/  portfolio/
+  security/  exception/  config/  my/  search/
+  # Controllers, services, repositories and domain models
 src/test/java/com/financetrack/
+  FinanceApiHttpIntegrationTest.java   # 12 HTTP-level tests
 Dockerfile
 compose.yaml          # Database-only for local Java development
 compose.full.yaml     # Full API + database
+compose.benchmark.yaml # Local-only load-test override
 .env.example          # Safe example values; .env must remain private
-postman/              # Example API requests
-docs/                 # Design, API guide and security limitations
+postman/              # Sample API requests
+scripts/              # Seed scripts and performance benchmark
+reports/performance/   # Measured k6 summary
 ```
 
 ## Operational and security notes
@@ -180,25 +240,14 @@ docs/                 # Design, API guide and security limitations
 - Changing/deleting loans with existing repayments may need stricter business validations.
 - Global error handling addresses selected known exceptions. Structured HTTP request logs are present; operational tracing, audit-event logs, and unexpected-error handling still need hardening.
 
-See [Architecture](docs/ARCHITECTURE.md), [API Guide](docs/API_GUIDE.md), and [Security Notes](docs/SECURITY_NOTES.md).
+The architecture diagram, API route overview, authorization matrix, and security limitations are documented directly in the sections above. No separate notes are required to follow this README.
 
-## GitHub submission
+## Repository and supporting materials
 
-Run `git status --short` before commit. Confirm that **`.env` and secret files are not listed**. Do not upload any full-project ZIP containing `.env`.
+Project repository: **https://github.com/dhatri63/financetrack-rest-api**.
 
-```powershell
-git init
-git add .
-git status --short
-git commit -m "Build FinanceTrack REST API backend"
-git branch -M main
-# Create an empty repository in GitHub, then connect it using its actual HTTPS URL:
-git remote add origin https://github.com/YOUR_USERNAME/YOUR_REPOSITORY.git
-git push -u origin main
-```
-
-If the repository already exists or is linked, use its existing remote instead of reinitializing blindly. Make sure `git status --short` and `git status --ignored --short` don't show secrets staged.
+Supporting files in the repository include the Postman collection (`postman/FinanceTrack.postman_collection.json`), Docker configurations (`Dockerfile`, `compose.full.yaml`, `compose.benchmark.yaml`), the k6 scenario (`scripts/performance/budgets.k6.js`), and the measured results (`reports/performance/k6-budgets-summary.json`). The architecture and security explanations are already included in this README. Keep local `.env` files, passwords and JWT signing secrets untracked.
 
 ## Future improvements
 
-Write-enabled USER self-service endpoints, distributed rate limiting, versioned database migrations, service-layer separation, advanced operational observability, audit trails, stricter loan/repayment mutation policies, integration tests with containerized PostgreSQL, and benchmarked performance.
+Write-enabled USER self-service endpoints, distributed rate limiting, versioned database migrations, safe generic 500-error handling, advanced operational observability, audit trails, stricter loan/repayment mutation policies, integration tests with containerized PostgreSQL, and broader production-style load testing.
